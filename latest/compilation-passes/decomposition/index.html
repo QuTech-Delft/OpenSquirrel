@@ -1815,6 +1815,8 @@
       
         
       
+        
+      
     
     
     
@@ -1882,6 +1884,34 @@
     
   
     Single-qubit gates merger
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../merging/two-qubit-gates-merger.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Two-qubit gates merger
   
 
     
@@ -5352,18 +5382,20 @@ set.</p>
 <p>The following decomposer passes are available in OpenSquirrel:</p>
 <ul>
 <li><a href="aba-decomposer.html">ABA decomposer</a></li>
+<li><a href="can2cz-decomposer.html">Canonical to CZ decomposer</a> (<code>Can2CZDecomposer</code>)</li>
 <li><a href="cnot-decomposer.html">CNOT decomposer</a> (<code>CNOTDecomposer</code>)</li>
 <li><a href="cz-decomposer.html">CZ decomposer</a> (<code>CZDecomposer</code>)</li>
 <li><a href="mckay-decomposer.html">McKay decomposer</a> (<code>McKayDecomposer</code>)</li>
 <li><a href="predefined-decomposers.html">Predefined decomposers</a><ul>
 <li><a href="predefined-decomposers.html#cnot-to-cz-decomposer">CNOT to CZ decomposer</a> (<code>CNOT2CZDecomposer</code>)</li>
 <li><a href="predefined-decomposers.html#swap-to-cnot-decomposer">SWAP to CNOT decomposer</a> (<code>SWAP2CNOTDecomposer</code>)</li>
-<li><a href="predefined-decomposers.html#swap-to-cnot-decomposer">SWAP to CZ decomposer</a> (<code>SWAP2CZDecomposer</code>)</li>
+<li><a href="predefined-decomposers.html#swap-to-cz-decomposer">SWAP to CZ decomposer</a> (<code>SWAP2CZDecomposer</code>)</li>
+<li><a href="predefined-decomposers.html#three-qubit-gate-decomposer">Three-qubit gate decomposer</a> (<code>ThreeQubitGateDecomposer</code>)</li>
 </ul>
 </li>
 </ul>
-<p>Note that the above decomposers are specific for single- or two-qubit gates;
-two-qubit gates are not decomposed by single-qubit gate decomposers, and vice versa.</p>
+<p>Note that decomposers may be specific to particular gate arities; for example, single-qubit gate decomposers do not
+decompose two-qubit gates, and vice versa.</p>
 <div class="admonition note">
 <p class="admonition-title">Primitive gate validator</p>
 <p>The <a href="../validation/primitive-gate-validator.html">primitive gate validator</a> (<code>PrimitiveGateValidator</code>) can be used
