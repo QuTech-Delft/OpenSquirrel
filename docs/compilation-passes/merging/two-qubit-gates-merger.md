@@ -65,9 +65,24 @@ circuit.merge(merger=TwoQubitGatesMerger())
     ```
 
 !!! warning "Greedy merging"
-
     Be aware that the merging happens in a _greedy_ manner, _i.e._, a two-qubit gate will merge with as many 
     single-qubit gates as possible, until a new two-qubit gate is encountered.
 
-    
 
+```python
+builder = CircuitBuilder(3)
+builder.CNOT(0, 1).H(1).CNOT(2, 1).H(1)
+circuit = builder.to_circuit()
+circuit.merge(merger=TwoQubitGatesMerger())
+```
+
+??? example "`print(circuit)`"
+    ```
+    version 3.0
+    qubit[3] q
+    TwoQubitGate(qubits=[(Qubit[0], Qubit[1])], gate_semantic=MatrixGateSemantic(matrix=[[ 0.70711+0.j  0.70711-0.j  0.     +0.j  0.     +0.j] [ 0.70711-0.j -0.70711+0.j  0.     +0.j  0.     +0.j] [ 0.     +0.j  0.     +0.j  0.70711-0.j  0.70711+0.j] [ 0.     +0.j  0.     +0.j -0.70711+0.j  0.70711-0.j]]))
+    TwoQubitGate(qubits=[(Qubit[1], Qubit[2])], gate_semantic=MatrixGateSemantic(matrix=[[ 0.70711+0.j  0.     +0.j  0.70711-0.j  0.     +0.j] [ 0.     +0.j  0.70711-0.j  0.     +0.j  0.70711+0.j] [ 0.70711-0.j  0.     +0.j -0.70711+0.j  0.     +0.j] [ 0.     +0.j -0.70711+0.j  0.     +0.j  0.70711-0.j]]))
+    ```
+
+Here the first Hadamard gate is merged with the first CNOT gate,
+instead of merging with the second one (which would result in a CZ gate).
