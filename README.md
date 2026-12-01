@@ -142,7 +142,7 @@ The contribution guidelines and set up can be found
 ## Licensing
 
 OpenSquirrel is licensed under the Apache License, Version 2.0. See
-[LICENSE](https://github.com/QuTech-Delft/OpenSquirrel/blob/master/LICENSE.md) for the full license text.
+[LICENSE](https://github.com/QuTech-Delft/OpenSquirrel/blob/main/LICENSE.md) for the full license text.
 
 
 ## Authors
