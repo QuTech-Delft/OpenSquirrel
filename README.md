@@ -7,16 +7,9 @@
 [![pytest](https://img.shields.io/badge/py-test-blue?logo=pytest)](https://github.com/pytest-dev/pytest)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
-```
- ,;;:;,
-   ;;;;;
-  ,:;;:;    ,'=.
-  ;:;:;' .=" ,'_\
-  ':;:;,/  ,__:=@
-   ';;:;  =./)_
- jgs `"=\_  )_"`
-          ``'"`
-```
+<p align="center">
+    ![OpenSquirrel logo](docs/_static/opensquirrel_logo.png)
+</p>
 
 OpenSquirrel is a quantum compiler that chooses a _modular_, over a _configurable_,
 approach to prepare and optimize quantum circuits for heterogeneous target architectures.
