@@ -33,6 +33,47 @@ CRk(23) q[0], q[1]
     assert circuit.ir.statements == [H(0), I(0), Ry(1, 1.234), CNOT(0, 1), CR(1, 0, 5.123), CRk(0, 1, 23)]
 
 
+@pytest.mark.parametrize("comment", ["// ignored", "/* ignored\nacross multiple lines */"])
+def test_comments_are_ignored(comment: str) -> None:
+    circuit = LibQasmParser().circuit_from_string(
+        f"""{comment}
+version 3.0 {comment}
+{comment}
+qubit[2] q {comment}
+bit[2] b {comment}
+{comment}
+init q {comment}
+H q {comment}
+{comment}
+X q[1] {comment}
+barrier q {comment}
+b = measure q {comment}
+{comment}"""
+    )
+    expected = LibQasmParser().circuit_from_string(
+        """version 3.0
+qubit[2] q
+bit[2] b
+init q
+H q
+X q[1]
+barrier q
+b = measure q
+"""
+    )
+
+    assert circuit.ir.statements == expected.ir.statements
+    assert str(circuit) == str(expected)
+
+
+@pytest.mark.parametrize("comment", ["// ignored", "/* ignored\nacross multiple lines */"])
+def test_comments_without_instructions(comment: str) -> None:
+    circuit = LibQasmParser().circuit_from_string(f"{comment}\nversion 3.0\n{comment}")
+
+    assert circuit.ir.statements == []
+    assert str(circuit) == "version 3.0\n"
+
+
 def test_parse_instructions() -> None:
     circuit = LibQasmParser().circuit_from_string(
         """

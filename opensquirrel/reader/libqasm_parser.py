@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from collections.abc import Callable
+from itertools import filterfalse
 from typing import TYPE_CHECKING, Any, ClassVar, cast, overload
 
 import cqasm.v3x as cqasm
@@ -96,6 +97,10 @@ class LibQasmParser:
     @staticmethod
     def _is_asm_declaration(ast_node: Any) -> bool:
         return isinstance(ast_node, cqasm.semantic.AsmDeclaration)
+
+    @staticmethod
+    def _is_comment(ast_node: Any) -> bool:
+        return isinstance(ast_node, cqasm.semantic.Comment)
 
     def _get_qubits(self, ast_qubit_expression: cqasm_values.VariableRef | cqasm_values.IndexRef) -> list[Qubit]:
         ret = []
@@ -304,7 +309,7 @@ class LibQasmParser:
 
         expanded_args: list[tuple[Any, ...]] = []
         # Parse statements
-        for statement in ast.block.statements:
+        for statement in filterfalse(LibQasmParser._is_comment, ast.block.statements):
             instruction_generator: Callable[..., Statement]
             if LibQasmParser._is_gate_instruction(statement):
                 instruction_generator = self._get_gate_generator(statement)
