@@ -93,7 +93,7 @@ circuit = Circuit.from_string(cqasm_string)
 
 The circuit can then be decomposed using a decomposition strategy.
 The different decomposition strategies can be found in the
-[examples](https://github.com/QuTech-Delft/OpenSquirrel/tree/develop/example/tutorials).
+[example folder](https://github.com/QuTech-Delft/OpenSquirrel/tree/develop/example).
 In the example below, the circuit is decomposed using the Z-Y-Z decomposer.
 
 ```python
