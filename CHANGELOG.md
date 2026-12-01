@@ -36,6 +36,10 @@ arbitrarily applied mapper pass.
 - `ThreeQubitGateDecomposer` to decompose the 3-qubit gates into CZ gates and single-qubit gates
 - The `CqasmV1Exporter` exports the Toffoli gate
 
+### Fixed
+
+- Broken link to examples in `README.md`
+
 ## [ 0.9.0 ] - [ 2025-12-19 ]
 
 ### Added
