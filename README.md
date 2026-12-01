@@ -8,7 +8,7 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
 <p align="center">
-    ![OpenSquirrel logo](docs/_static/opensquirrel_logo.png)
+    <img src="docs/_static/opensquirrel_logo.png" alt="OpenSquirrel logo" width="350">
 </p>
 
 OpenSquirrel is a quantum compiler that chooses a _modular_, over a _configurable_,
