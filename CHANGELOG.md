@@ -14,6 +14,7 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Added
 
+- Add `TwoQubitGatesMerger` documentation
 - Add `MIPMapper` documentation
 - Add Single Gate Multi Qubit (SGMQ) notation to the `CircuitBuilder`
 - The cycle time [seconds] can be set when instantiating the `QuantifySchedulerExporter` through the `cycle_time`
@@ -34,6 +35,10 @@ arbitrarily applied mapper pass.
 - The following 3-qubit gates: `CCX` (alias `CCNOT`) and `CSWAP`
 - `ThreeQubitGateDecomposer` to decompose the 3-qubit gates into CZ gates and single-qubit gates
 - The `CqasmV1Exporter` exports the Toffoli gate
+
+### Fixed
+
+- Broken link to examples in `README.md`
 
 ## [ 0.9.0 ] - [ 2025-12-19 ]
 
