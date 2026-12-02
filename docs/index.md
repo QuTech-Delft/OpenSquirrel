@@ -3,6 +3,8 @@
 This site contains the __User documentation__ for OpenSquirrel, _i.e._, a flexible compiler for gate-based quantum
 circuits written in Python.
 
+![image](_static/opensquirrel_logo.png){ width=350 style="display: block; margin-inline: auto;" }
+
 OpenSquirrel adopts a _modular_ approach to prepare and optimize circuits for heterogeneous target quantum processing
 units (QPUs). It has a user-friendly interface through its _circuit builder_ and _circuit_ object, 
 and a collection of compilation passes which includes passes for
@@ -42,4 +44,4 @@ It is developed in modern Python and follows best practices.
 - [API documentation](reference/reference.md)
 
 _OpenSquirrel is licensed under the Apache License: version 2.0. Click_
-_[here](https://github.com/QuTech-Delft/OpenSquirrel/blob/develop/LICENSE.md) for the full license text._
+_[here](https://github.com/QuTech-Delft/OpenSquirrel/blob/main/LICENSE.md) for the full license text._
