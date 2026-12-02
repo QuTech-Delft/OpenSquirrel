@@ -5596,7 +5596,7 @@ using the <code>Circuit.from_string</code> method with the above example program
 the OpenSquirrel reader</p>
 <ul>
 <li>ignores any <a href="https://qutech-delft.github.io/cQASM-spec/latest/language_specification/tokens/whitespace_and_comments.html">comments</a>;
-  they are simply not registered during the parsing phase,</li>
+  single-line (<code>// ...</code>) and multiline (<code>/* ... */</code>) comments are not included in the OpenSquirrel IR,</li>
 <li>combines all <em>logical</em> (qu)bit registers into a single <em>virtual</em> (qu)bit register
   with identifiers <code>q</code> and <code>b</code>, signifying the qubit and bit registers, respectively,</li>
 <li>unpacks any <a href="https://qutech-delft.github.io/cQASM-spec/latest/language_specification/statements/instructions/single-gate-multiple-qubit-notation.html">SGMQ notation</a>
