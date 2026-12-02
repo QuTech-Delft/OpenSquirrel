@@ -104,7 +104,7 @@ Some important things to note about how OpenSquirrel reads the input cQASM strin
 the OpenSquirrel reader
 
 - ignores any [comments](https://qutech-delft.github.io/cQASM-spec/latest/language_specification/tokens/whitespace_and_comments.html);
-  they are simply not registered during the parsing phase,
+  single-line (`// ...`) and multiline (`/* ... */`) comments are not included in the OpenSquirrel IR,
 - combines all _logical_ (qu)bit registers into a single _virtual_ (qu)bit register
   with identifiers `q` and `b`, signifying the qubit and bit registers, respectively,
 - unpacks any [SGMQ notation](https://qutech-delft.github.io/cQASM-spec/latest/language_specification/statements/instructions/single-gate-multiple-qubit-notation.html)
