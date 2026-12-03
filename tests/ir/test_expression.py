@@ -1,27 +1,29 @@
-from collections.abc import Sequence
+import re
 from typing import Any, SupportsInt
 
 import numpy as np
 import pytest
 from numpy.typing import NDArray
 
+from opensquirrel.common import ATOL
 from opensquirrel.ir import Axis, AxisLike, Bit, Float, Int, Qubit
 from opensquirrel.ir.expression import Expression
 
 
 class TestFloat:
     def test_type_error(self) -> None:
-        with pytest.raises(TypeError, match="value must be a float"):
+        with pytest.raises(TypeError, match="value 'f' must be a float"):
             Float("f")  # type: ignore
 
     def test_init(self) -> None:
-        assert Float(1).value == 1.0
+        assert Float(1).value == pytest.approx(1.0, abs=ATOL)
 
 
 class TestInt:
     @pytest.mark.parametrize("value", ["f", None, {1}])
     def test_type_error(self, value: Any) -> None:
-        with pytest.raises(TypeError, match="value must be an int"):
+        msg = re.escape(f"value {value!r} must be an int")
+        with pytest.raises(TypeError, match=msg):
             Int(value)
 
     @pytest.mark.parametrize("value", [1, 1.0, 1.1, Int(1)])
@@ -31,7 +33,7 @@ class TestInt:
 
 class TestBit:
     def test_type_error(self) -> None:
-        with pytest.raises(TypeError, match="index must be a BitLike"):
+        with pytest.raises(TypeError, match="index 'f' must be a BitLike"):
             Bit("f")  # type: ignore
 
     def test_init(self) -> None:
@@ -40,7 +42,7 @@ class TestBit:
 
 class TestQubit:
     def test_type_error(self) -> None:
-        with pytest.raises(TypeError, match="index must be a QubitLike"):
+        with pytest.raises(TypeError, match="index 'f' must be a QubitLike"):
             Qubit("f")  # type: ignore
 
     def test_init(self) -> None:
@@ -52,9 +54,8 @@ class TestAxis:
     def axis(self) -> Axis:
         return Axis(1, 0, 0)
 
-    @pytest.mark.parametrize("expected_class", [Sequence, Expression])
-    def test_inheritance(self, axis: Axis, expected_class: type[Any]) -> None:
-        assert isinstance(axis, expected_class)
+    def test_inheritance(self, axis: Axis) -> None:
+        assert isinstance(axis, Expression)
 
     def test_axis_getter(self, axis: Axis) -> None:
         np.testing.assert_array_equal(axis.value, [1, 0, 0])
@@ -74,15 +75,15 @@ class TestAxis:
     @pytest.mark.parametrize(
         ("erroneous_axis", "expected_error", "expected_error_message"),
         [
-            (Qubit(1), TypeError, "axis requires an ArrayLike"),
-            ([0, [3], [2]], TypeError, "axis requires an ArrayLike"),
-            (0, ValueError, "axis requires an ArrayLike of length 3, but received an ArrayLike of length 1"),
+            (Qubit(1), TypeError, re.escape("axis Qubit[1] requires an ArrayLike")),
+            ([0, [3], [2]], TypeError, re.escape("axis [0, [3], [2]] requires an ArrayLike")),
+            (0, ValueError, "axis has size 1: requires an ArrayLike of length 3"),
             (
                 [1, 2, 3, 4],
                 ValueError,
-                "axis requires an ArrayLike of length 3, but received an ArrayLike of length 4",
+                "axis has size 4: requires an ArrayLike of length 3",
             ),
-            ([0, 0, 0], ValueError, "axis requires at least one element to be non-zero"),
+            ([0, 0, 0], ValueError, "all elements of axis are zero: requires a non-zero axis"),
         ],
     )
     def test_axis_setter_with_error(

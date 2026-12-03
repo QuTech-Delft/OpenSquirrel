@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import importlib
+import importlib.util
 import sys
 import unittest.mock
 from collections.abc import Generator
@@ -12,7 +12,8 @@ import pytest
 
 from opensquirrel import Circuit, CircuitBuilder
 from opensquirrel.common import ATOL
-from opensquirrel.exceptions import ExporterError
+from opensquirrel.exceptions import ExporterError, UnsupportedMeasureError
+from opensquirrel.ir.expression import Axis
 from opensquirrel.ir.semantics import BlochSphereRotation
 from opensquirrel.ir.single_qubit_gate import SingleQubitGate
 from opensquirrel.passes.exporter.quantify_scheduler_exporter import CYCLE_TIME, QuantifySchedulerExporter
@@ -37,7 +38,7 @@ def _check_ref_schedulables(exported_schedule: Schedule, expected_ref_schedulabl
         for schedulable_data in list(exported_schedule.schedulables.values())
     ]
     schedulable_index_map = {
-        None: None,
+        "": None,
         **{schedulable: index for index, schedulable in enumerate(list(exported_schedule.schedulables.keys()))},
     }
     for ref_schedulable, expected_ref_schedulable_index in zip(
@@ -51,7 +52,7 @@ def _check_waiting_cycles(exported_schedule: Schedule, expected_waiting_cycles: 
         exported_schedule.schedulables.values(), expected_waiting_cycles, strict=False
     ):
         waiting_time = schedulable_data.data["timing_constraints"][0].rel_time
-        assert waiting_time == -1.0 * expected_waiting_cycle * CYCLE_TIME
+        assert waiting_time == pytest.approx(-1.0 * expected_waiting_cycle * CYCLE_TIME, abs=ATOL)
 
 
 @pytest.fixture
@@ -99,6 +100,21 @@ def test_supported_gate_set(qs_is_installed: bool, exporter: QuantifySchedulerEx
         exported_schedule = circuit.export(exporter=exporter)
         for operation_data in exported_schedule.operations.values():
             assert operation_data.name in expected_operations
+
+
+def test_parameterized_measure_error(qs_is_installed: bool, exporter: QuantifySchedulerExporter) -> None:
+    if qs_is_installed:
+        builder = CircuitBuilder(1, 1)
+        builder.measure(0, 0, Axis(0, 0, 1))
+        circuit = builder.to_circuit()
+
+        with pytest.raises(
+            UnsupportedMeasureError,
+            match=r"measurement along Axis\[1\. 0\. 0\.\] is not supported: decompose measurement before exporting",
+        ):
+            builder.measure(0, 0, Axis(1, 0, 0))
+            circuit = builder.to_circuit()
+            _ = circuit.export(exporter=exporter)
 
 
 @pytest.mark.parametrize(
@@ -429,6 +445,18 @@ def test_operation_timing(
         exported_schedule = circuit.export(exporter=QuantifySchedulerExporter(operation_cycles=operation_cycles))
         _check_ref_schedulables(exported_schedule, expected_ref_schedulable_indices)
         _check_waiting_cycles(exported_schedule, expected_waiting_cycles)
+
+
+def test_cycle_time(qs_is_installed: bool) -> None:
+    if qs_is_installed:
+        cycle_time = 10e-9
+        wait_cycles = 5
+        expected_relative_time = -1.0 * wait_cycles * cycle_time
+        circuit = Circuit.from_string(f"""version 3; qubit q; X q; wait({wait_cycles}) q; X q""")
+        exported_schedule = circuit.export(exporter=QuantifySchedulerExporter(cycle_time=cycle_time))
+        rel_time = next(iter(exported_schedule.schedulables.values()))["timing_constraints"][0].rel_time
+        assert cycle_time != CYCLE_TIME
+        assert rel_time == expected_relative_time
 
 
 @pytest.fixture

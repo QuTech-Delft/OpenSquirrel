@@ -1,14 +1,16 @@
-from math import pi
+from math import pi, sqrt
 
 import pytest
 
 from opensquirrel import Circuit, CircuitBuilder
 from opensquirrel.exceptions import UnsupportedGateError
 from opensquirrel.ir import Gate
+from opensquirrel.ir.expression import Axis
 from opensquirrel.ir.semantics import BlochSphereRotation, ControlledGateSemantic, MatrixGateSemantic
 from opensquirrel.ir.single_qubit_gate import SingleQubitGate
 from opensquirrel.ir.two_qubit_gate import TwoQubitGate
 from opensquirrel.passes.exporter import CqasmV1Exporter
+from opensquirrel.passes.exporter.cqasmv1_exporter import UnsupportedMeasurementAxisError
 
 
 @pytest.fixture
@@ -150,6 +152,36 @@ measure_z q[1]
     )
 
 
+def test_parameterized_measure(exporter: CqasmV1Exporter) -> None:
+    builder = CircuitBuilder(1, 1)
+    builder.measure(0, 0)
+    builder.measure(0, 0, Axis(1, 0, 0))
+    builder.measure(0, 0, Axis(0, 1, 0))
+    builder.measure(0, 0, Axis(0, 0, 1))
+    circuit = builder.to_circuit()
+    cqasm_v1_string = circuit.export(exporter=exporter)
+
+    assert (
+        cqasm_v1_string
+        == """version 1.0
+
+qubits 1
+
+measure_z q[0]
+measure_x q[0]
+measure_y q[0]
+measure_z q[0]
+"""
+    )
+
+    builder.measure(0, 0, Axis(1 / sqrt(2), 0, 1 / sqrt(2)))
+    circuit = builder.to_circuit()
+    with pytest.raises(
+        UnsupportedMeasurementAxisError, match=r"unsupported measurement axis \(0.70711, 0.0, 0.70711\)"
+    ):
+        circuit.export(exporter=exporter)
+
+
 def test_init(exporter: CqasmV1Exporter) -> None:
     builder = CircuitBuilder(1, 1)
     builder.init(0)
@@ -264,9 +296,7 @@ measure_z q[1]
         TwoQubitGate(
             0,
             1,
-            gate_semantic=ControlledGateSemantic(
-                SingleQubitGate(qubit=1, gate_semantic=BlochSphereRotation(axis=(1, 1, 1), angle=1.23, phase=0.0))
-            ),
+            gate_semantic=ControlledGateSemantic(BlochSphereRotation(axis=(1, 1, 1), angle=1.23, phase=0.0)),
         ),
         TwoQubitGate(0, 1, gate_semantic=MatrixGateSemantic([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 1, 0]])),
     ],
@@ -299,9 +329,9 @@ def test_anonymous_gates(exporter: CqasmV1Exporter, gate: Gate) -> None:
             "version 1.0\n\nqubits 6\n\nbarrier q[0, 1, 2, 5, 3, 4, 1]\n",
         ),
         (
-            "version 3.0; qubit[5] q; barrier q[0]; H q[1]; barrier q[1:2]; X q[2]; barrier q[3:4, 1]; Y q[3];"
+            "version 3.0; qubit[5] q; barrier q[0]; H q[1]; barrier q[1:2]; X q[2]; barrier q[3:4, 1]; Y q[3];"  # ruff: ignore[implicit-string-concatenation-in-collection-literal]
             "barrier q[0]; barrier q[2]",
-            "version 1.0\n\nqubits 5\n\nbarrier q[0]\nh q[1]\nbarrier q[1, 2]\nx q[2]\nbarrier q[3, 4, 1]\ny q[3]\n"
+            "version 1.0\n\nqubits 5\n\nbarrier q[0]\nh q[1]\nbarrier q[1, 2]\nx q[2]\nbarrier q[3, 4, 1]\ny q[3]\n"  # ruff: ignore[implicit-string-concatenation-in-collection-literal]
             "barrier q[0, 2]\n",
         ),
         (
@@ -327,3 +357,17 @@ def test_barrier_groups(exporter: CqasmV1Exporter, program: str, expected_output
     circuit = Circuit.from_string(program)
     output = circuit.export(exporter=exporter)
     assert output == expected_output
+
+
+@pytest.mark.parametrize("gate_name", ["CCX", "CCNOT"], ids=["CCX", "CCNOT"])
+def test_toffoli(exporter: CqasmV1Exporter, gate_name: str) -> None:
+    builder = CircuitBuilder(3)
+    getattr(builder, gate_name)(0, 1, 2)
+    assert builder.to_circuit().export(exporter=exporter) == ("version 1.0\n\nqubits 3\n\ntoffoli q[0], q[1], q[2]\n")
+
+
+def test_cswap_is_unsupported(exporter: CqasmV1Exporter) -> None:
+    builder = CircuitBuilder(3)
+    builder.CSWAP(0, 1, 2)
+    with pytest.raises(UnsupportedGateError, match="not supported"):
+        builder.to_circuit().export(exporter=exporter)

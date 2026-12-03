@@ -49,15 +49,7 @@ circuit.route(router=shortest_path_router)
     ```
 
 ```python
-connectivity = {
-    "0": [1, 2],
-    "1": [0, 3],
-    "2": [0, 4],
-    "3": [1, 5],
-    "4": [2, 5],
-    "5": [3, 4, 6],
-    "6": [5]
-}
+connectivity = {"0": [1, 2], "1": [0, 3], "2": [0, 4], "3": [1, 5], "4": [2, 5], "5": [3, 4, 6], "6": [5]}
 
 builder = CircuitBuilder(7)
 builder.CNOT(0, 6)
@@ -122,4 +114,4 @@ circuit.route(router=shortest_path_router)
 
 !!! example ""
 
-    `NoRoutingPathError: No routing path available between qubit 0 and qubit 2`
+    `NoRoutingPathError: no routing path available between qubits 0 and 2`

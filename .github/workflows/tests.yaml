@@ -14,15 +14,15 @@ jobs:
     name: Static analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Install uv
-        uses: yezz123/setup-uv@v4
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
-          uv-version: "0.8.12"
+          version: "latest"
       - name: Install tox
         run: pip install tox
       - name: run tox lint and type
@@ -42,20 +42,23 @@ jobs:
           - "3.11"
           - "3.12"
           - "3.13"
+          - "3.14"
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install uv
-        uses: yezz123/setup-uv@v4
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
-          uv-version: "0.8.12"
+          version: "latest"
       - name: Install tox
         run: pip install tox
       - name: run tox test
+        env:
+          USERNAME: ${{ github.actor }}
         run: tox -e test
   complete:
     # see https://github.community/t/status-check-for-a-matrix-jobs/127354/7

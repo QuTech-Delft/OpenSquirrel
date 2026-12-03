@@ -16,7 +16,7 @@ except ModuleNotFoundError:
     pass
 
 if TYPE_CHECKING:
-    from opensquirrel import Connectivity
+    from opensquirrel import Circuit, Connectivity
 
     try:
         from stable_baselines3.common.base_class import BaseAlgorithm
@@ -40,32 +40,41 @@ class QGymMapper(Mapper):
         self.env = InitialMapping(connection_graph=self.hardware_connectivity, **(env_kwargs or {}))
         self.agent = self._load_agent(agent_class, agent_path)
 
-    def map(self, ir: IR, qubit_register_size: int) -> Mapping:
+    def map(
+        self,
+        circuit: Circuit,
+        qubit_register_size: int,
+    ) -> Mapping:
         """
-        Compute an initial logical-to-physical qubit mapping using a trained
-        Stable-Baselines3 agent acting in the QGym InitialMapping environment.
+        Compute an initial logical-to-physical qubit mapping using a trained Stable-Baselines3
+        agent acting in the QGym InitialMapping environment.
 
         Args:
-            ir (IR): Intermediate representation of the quantum circuit to be mapped.
+            circuit (Circuit): The quantum circuit to be mapped.
             qubit_register_size (int): Number of logical (virtual) qubits in the circuit.
 
         Returns:
-            Mapping: Mapping from virtual to physical qubits.
+            Mapping from virtual to physical qubits.
 
         Raises:
             ValueError: If the number of logical qubits differs from the number of physical qubits.
             ValueError: If the agent produces an incomplete or invalid mapping.
-            RuntimeError: If no 'mapping' key is found in the final observation.
+            RuntimeError: If no mapping key is found in the final observation.
+
         """
         num_physical = self.hardware_connectivity.number_of_nodes()
         if qubit_register_size != num_physical:
             msg = (
-                f"The QGym mapper requires an equal number of logical and physical qubits."
-                f"Respectively, got {qubit_register_size} logical and {num_physical} physical qubits instead."
+                f"number of logical qubits {qubit_register_size!r} is not equal to the number of physical qubits"
+                f" {num_physical!r}: the QGym mapper requires them to be equal"
             )
             raise ValueError(msg)
 
-        circuit_graph = self._ir_to_interaction_graph(ir)
+        circuit_graph = (
+            self._ir_to_graph(circuit.ir)
+            if not circuit.interaction_graph
+            else self._convert_interaction_graph(circuit.interaction_graph)
+        )
 
         obs, _ = self.env.reset(options={"interaction_graph": circuit_graph})
 
@@ -110,7 +119,7 @@ class QGymMapper(Mapper):
         return cast("BaseAlgorithm", agent_cls.load(agent_path))
 
     @staticmethod
-    def _ir_to_interaction_graph(ir: IR) -> nx.Graph:
+    def _ir_to_graph(ir: IR) -> nx.Graph:
         """Build an undirected interaction graph representation of the IR.
 
         Args:
@@ -123,8 +132,7 @@ class QGymMapper(Mapper):
         for statement in ir.statements:
             if not isinstance(statement, Instruction):
                 continue
-            instruction = cast("Instruction", statement)  # type: ignore[redundant-cast]
-            qubit_indices = [q.index for q in instruction.get_qubit_operands()]
+            qubit_indices = statement.qubit_indices
             for q_index in qubit_indices:
                 interaction_graph.add_node(q_index)
             if len(qubit_indices) >= 2:
@@ -134,6 +142,29 @@ class QGymMapper(Mapper):
                     else:
                         interaction_graph.add_edge(q_i, q_j, weight=1)
         return interaction_graph
+
+    @staticmethod
+    def _convert_interaction_graph(edges: dict[tuple[int, int], int]) -> nx.Graph:
+        """Convert Circuit's simple interaction graph to NetworkX graph.
+
+        Args:
+            edges: Dictionary mapping (qubit_i, qubit_j) tuples to interaction weights.
+
+        Returns:
+            NetworkX graph representation of the quantum circuit, compatible with QGym.
+        """
+        graph = nx.Graph()
+
+        all_nodes = set()
+        for q_i, q_j in edges:
+            all_nodes.add(q_i)
+            all_nodes.add(q_j)
+        graph.add_nodes_from(all_nodes)
+
+        for (q_i, q_j), weight in edges.items():
+            graph.add_edge(q_i, q_j, weight=weight)
+
+        return graph
 
     @staticmethod
     def _get_mapping(last_obs: Any, qubit_register_size: int) -> Mapping:
@@ -152,7 +183,7 @@ class QGymMapper(Mapper):
             ValueError: If the mapping is incomplete (not all logical qubits are mapped).
         """
         if not isinstance(last_obs, dict) or last_obs.get("mapping") is None:
-            msg = "QGym environment did not provide 'mapping' in observation."
+            msg = "QGym environment did not provide 'mapping' in observation"
             raise RuntimeError(msg)
 
         mapping_data = last_obs["mapping"]
@@ -160,8 +191,8 @@ class QGymMapper(Mapper):
 
         if len(physical_to_logical) != qubit_register_size:
             msg = (
-                f"Mapping length {len(physical_to_logical)} is not equal to "
-                f"the size of the qubit register {qubit_register_size}."
+                f"the size of the mapping {len(physical_to_logical)!r} is not equal to "
+                f"the number of qubits {qubit_register_size!r}."
             )
             raise ValueError(msg)
 
@@ -171,7 +202,7 @@ class QGymMapper(Mapper):
                 logical_to_physical[logical_qubit] = physical_qubit
 
         if -1 in logical_to_physical:
-            msg = f"Incomplete mapping. Physical-to-logical: {physical_to_logical}"
+            msg = f"mapping is incomplete: obtained mapping {physical_to_logical!r}"
             raise ValueError(msg)
 
         return Mapping(logical_to_physical)

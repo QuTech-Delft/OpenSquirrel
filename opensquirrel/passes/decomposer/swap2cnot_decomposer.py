@@ -10,18 +10,28 @@ if TYPE_CHECKING:
 
 
 class SWAP2CNOTDecomposer(Decomposer):
-    """Predefined decomposition of SWAP gate to 3 CNOT gates.
-    ---x---     ----•---[X]---•----
-       |     →      |    |    |
-    ---x---     ---[X]---•---[X]---
-    Note:
-        This decomposition preserves the global phase of the SWAP gate.
-    """
+    def decompose(self, instruction: Gate) -> list[Gate]:
+        """Predefined decomposition of SWAP gate to 3 CNOT gates.
 
-    def decompose(self, gate: Gate) -> list[Gate]:
-        if gate.name != "SWAP":
-            return [gate]
-        qubit0, qubit1 = gate.get_qubit_operands()
+        ![image](../../../_static/swap2cnot.png#only-light)
+        ![image](../../../_static/swap2cnot_dm.png#only-dark)
+
+        Note:
+            This decomposition preserves the global phase of the SWAP gate.
+
+        Args:
+            instruction: SWAP gate to decompose.
+
+        Returns:
+            A sequence of 3 CNOT gates that decompose the SWAP gate.
+
+        """
+        if instruction.name != "SWAP":
+            return [instruction]
+
+        gate = instruction
+
+        qubit0, qubit1 = gate.qubit_operands
         return [
             CNOT(qubit0, qubit1),
             CNOT(qubit1, qubit0),

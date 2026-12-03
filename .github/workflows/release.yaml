@@ -21,19 +21,19 @@ jobs:
     steps:
       - uses: actions/checkout@master
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Install uv
-        uses: yezz123/setup-uv@v4
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
-          uv-version: "0.8.12"
+          version: "latest"
 
       # Setting the proper version
       - name: Get previous Tag
         if: contains(github.ref, 'refs/heads/release-')
         id: previous_tag
-        uses: WyriHaximus/github-action-get-previous-tag@v1
+        uses: WyriHaximus/github-action-get-previous-tag@v2
         with:
           fallback: 0.1.0
       - name: Set Build version

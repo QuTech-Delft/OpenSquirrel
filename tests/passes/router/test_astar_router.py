@@ -3,6 +3,7 @@ import pytest
 
 from opensquirrel import SWAP, CircuitBuilder
 from opensquirrel.circuit import Circuit
+from opensquirrel.ir import Instruction
 from opensquirrel.passes.router import AStarRouter
 from opensquirrel.passes.router.heuristics import DistanceMetric
 
@@ -101,14 +102,14 @@ def circuit4() -> Circuit:
 
 
 @pytest.mark.parametrize(
-    "router, circuit, expected_swap_count",  # noqa: PT006
+    "router, circuit, expected_swap_count",  # ruff: ignore[pytest-parametrize-names-wrong-type]
     [("router1", "circuit1", 3), ("router2", "circuit2", 15), ("router3", "circuit3", 13)],
 )
 def test_router(
     router: AStarRouter, circuit: Circuit, expected_swap_count: int, request: pytest.FixtureRequest
 ) -> None:
-    circuit = request.getfixturevalue(circuit)  # type: ignore[arg-type]
-    router = request.getfixturevalue(router)  # type: ignore[arg-type]
+    circuit = request.getfixturevalue(circuit)  # ty: ignore[invalid-argument-type]
+    router = request.getfixturevalue(router)  # ty: ignore[invalid-argument-type]
     circuit.route(router=router)
     swap_count = sum(1 for statement in circuit.ir.statements if isinstance(statement, SWAP))
     assert swap_count == expected_swap_count
@@ -137,6 +138,8 @@ def test_route_indices_propagation(router4: AStarRouter, circuit4: Circuit) -> N
 
     for actual, expected in zip(actual_statements, expected_statements, strict=False):
         assert type(actual) is type(expected)
-        actual_indices = [q.index for q in actual.get_qubit_operands()]  # type: ignore[attr-defined]
-        expected_indices = [q.index for q in expected.get_qubit_operands()]  # type: ignore[attr-defined]
+        assert isinstance(actual, Instruction)
+        assert isinstance(expected, Instruction)
+        actual_indices = actual.qubit_indices
+        expected_indices = expected.qubit_indices
         assert actual_indices == expected_indices

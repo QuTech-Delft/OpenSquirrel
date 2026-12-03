@@ -1,8 +1,10 @@
 from typing import Any, SupportsFloat, SupportsInt
 
+import numpy as np
+
 from opensquirrel.circuit import Circuit
-from opensquirrel.default_instructions import default_two_qubit_gate_set
-from opensquirrel.exceptions import UnsupportedGateError
+from opensquirrel.common import ATOL
+from opensquirrel.default_instructions import default_three_qubit_gate_set, default_two_qubit_gate_set
 from opensquirrel.ir import (
     AsmDeclaration,
     Barrier,
@@ -18,6 +20,7 @@ from opensquirrel.ir import (
     SupportsStr,
     Wait,
 )
+from opensquirrel.ir.expression import Axis
 from opensquirrel.ir.semantics import (
     BsrAngleParam,
     BsrFullParams,
@@ -25,7 +28,8 @@ from opensquirrel.ir.semantics import (
     BsrUnitaryParams,
 )
 from opensquirrel.ir.single_qubit_gate import SingleQubitGate, try_match_replace_with_default_gate
-from opensquirrel.ir.two_qubit_gate import TwoQubitGate
+from opensquirrel.ir.three_qubit_gate import ThreeQubitGate
+from opensquirrel.ir.two_qubit_gate import TwoQubitGate, try_match_replace_with_default_two_qubit_gate
 from opensquirrel.register_manager import RegisterManager
 
 
@@ -35,11 +39,11 @@ class _WriterImpl(IRVisitor):
 
     def __init__(self, register_manager: RegisterManager) -> None:
         self.register_manager = register_manager
-        qubit_register_size = self.register_manager.get_qubit_register_size()
-        qubit_register_name = self.register_manager.get_qubit_register_name()
+        qubit_register_size = self.register_manager.qubit_register_size
+        qubit_register_name = self.register_manager.qubit_register_name
 
-        bit_register_size = self.register_manager.get_bit_register_size()
-        bit_register_name = self.register_manager.get_bit_register_name()
+        bit_register_size = self.register_manager.bit_register_size
+        bit_register_name = self.register_manager.bit_register_name
         self.output = "version 3.0{}{}{}{}\n\n".format(
             "\n\n" if qubit_register_size > 0 or bit_register_size > 0 else "",
             (f"qubit[{qubit_register_size}] {qubit_register_name}" if qubit_register_size > 0 else ""),
@@ -60,11 +64,15 @@ class _WriterImpl(IRVisitor):
         return f"{i.value}"
 
     def visit_bit(self, bit: Bit) -> str:
-        bit_register_name = self.register_manager.get_bit_register_name()
+        bit_register_name = self.register_manager.bit_register_name
         return f"{bit_register_name}[{bit.index}]"
 
+    def visit_axis(self, axis: Axis) -> str:
+        nx, ny, nz = (round(component, self.FLOAT_PRECISION) for component in axis.value)
+        return f"({nx}, {ny}, {nz})"
+
     def visit_qubit(self, qubit: Qubit) -> str:
-        qubit_register_name = self.register_manager.get_qubit_register_name()
+        qubit_register_name = self.register_manager.qubit_register_name
         return f"{qubit_register_name}[{qubit.index}]"
 
     def visit_asm_declaration(self, asm_declaration: AsmDeclaration) -> None:
@@ -80,19 +88,25 @@ class _WriterImpl(IRVisitor):
         self.output += f"{gate.name}{bsr_parameters} {qubit_operand}\n"
 
     def visit_two_qubit_gate(self, gate: TwoQubitGate) -> Any:
+        gate = try_match_replace_with_default_two_qubit_gate(gate)
         qubit_operand_0 = gate.qubit0.accept(self)
         qubit_operand_1 = gate.qubit1.accept(self)
 
         if gate.name not in default_two_qubit_gate_set:
             self.output += f"{gate}\n"
-        elif len(gate.arguments) == 2:
-            self.output += f"{gate.name} {qubit_operand_0}, {qubit_operand_1}\n"
-        elif len(gate.arguments) == 3:
-            _, _, arg = gate.arguments
-            argument = arg.accept(self)
-            self.output += f"{gate.name}({argument}) {qubit_operand_0}, {qubit_operand_1}\n"
+        elif gate.arguments:
+            arguments = ", ".join(arg.accept(self) for arg in gate.arguments)
+            self.output += f"{gate.name}({arguments}) {qubit_operand_0}, {qubit_operand_1}\n"
         else:
-            raise UnsupportedGateError(gate)
+            self.output += f"{gate.name} {qubit_operand_0}, {qubit_operand_1}\n"
+
+    def visit_three_qubit_gate(self, gate: ThreeQubitGate) -> Any:
+        qubit_operands = ", ".join(qubit.accept(self) for qubit in gate.qubit_operands)
+
+        if gate.name not in default_three_qubit_gate_set:
+            self.output += f"{gate}\n"
+        else:
+            self.output += f"{gate.name} {qubit_operands}\n"
 
     def visit_bsr_no_params(self, gate: BsrNoParams) -> str:
         return ""
@@ -118,7 +132,11 @@ class _WriterImpl(IRVisitor):
     def visit_measure(self, measure: Measure) -> None:
         qubit_operand = measure.qubit.accept(self)
         bit_operand = measure.bit.accept(self)
-        self.output += f"{bit_operand} = measure {qubit_operand}\n"
+        axis = measure.axis
+        if np.allclose(axis.value, (0, 0, 1), atol=ATOL):
+            self.output += f"{bit_operand} = measure {qubit_operand}\n"
+        else:
+            self.output += f"{bit_operand} = measure{axis.accept(self)} {qubit_operand}\n"
 
     def visit_init(self, init: Init) -> None:
         qubit_operand = init.qubit.accept(self)
@@ -139,8 +157,16 @@ class _WriterImpl(IRVisitor):
 
 
 def circuit_to_string(circuit: Circuit) -> str:
+    """Convert a circuit to its [cQASM](https://qutech-delft.github.io/cQASM-spec/)
+    string representation.
+
+    Args:
+        circuit (Circuit): The circuit to convert.
+
+    Returns:
+        The [cQASM](https://qutech-delft.github.io/cQASM-spec/) string representation of the circuit.
+
+    """
     writer_impl = _WriterImpl(circuit.register_manager)
     circuit.ir.accept(writer_impl)
-
-    # Remove all trailing lines and leave only one
     return writer_impl.output.rstrip() + "\n"

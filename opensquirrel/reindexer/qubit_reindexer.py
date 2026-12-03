@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
@@ -13,10 +14,16 @@ from opensquirrel.ir import (
     Reset,
     Wait,
 )
-from opensquirrel.ir.semantics import ControlledGateSemantic
 from opensquirrel.ir.single_qubit_gate import SingleQubitGate
+from opensquirrel.ir.three_qubit_gate import ThreeQubitGate
 from opensquirrel.ir.two_qubit_gate import TwoQubitGate
-from opensquirrel.register_manager import BitRegister, QubitRegister, RegisterManager
+from opensquirrel.register_manager import (
+    DEFAULT_BIT_REGISTER_NAME,
+    DEFAULT_QUBIT_REGISTER_NAME,
+    BitRegister,
+    QubitRegister,
+    RegisterManager,
+)
 
 if TYPE_CHECKING:
     from opensquirrel.circuit import Circuit
@@ -57,18 +64,20 @@ class _QubitReindexer(IRVisitor):
         return Wait(qubit=self.qubit_indices.index(wait.qubit.index), time=wait.time)
 
     def visit_single_qubit_gate(self, gate: SingleQubitGate) -> SingleQubitGate:
-        gate.qubit.accept(self)
         return SingleQubitGate(qubit=self.qubit_indices.index(gate.qubit.index), gate_semantic=gate.bsr)
 
     def visit_two_qubit_gate(self, gate: TwoQubitGate) -> TwoQubitGate:
         qubit0 = self.qubit_indices.index(gate.qubit0.index)
         qubit1 = self.qubit_indices.index(gate.qubit1.index)
+        return TwoQubitGate(qubit0=qubit0, qubit1=qubit1, gate_semantic=gate.gate_semantic, name=gate.name)
 
-        if gate.controlled:
-            target_gate = gate.controlled.target_gate.accept(self)
-            return TwoQubitGate(qubit0=qubit0, qubit1=qubit1, gate_semantic=ControlledGateSemantic(target_gate))
-
-        return TwoQubitGate(qubit0=qubit0, qubit1=qubit1, gate_semantic=gate.gate_semantic)
+    def visit_three_qubit_gate(self, gate: ThreeQubitGate) -> ThreeQubitGate:
+        qubit0 = self.qubit_indices.index(gate.qubit0.index)
+        qubit1 = self.qubit_indices.index(gate.qubit1.index)
+        qubit2 = self.qubit_indices.index(gate.qubit2.index)
+        return ThreeQubitGate(
+            qubit0=qubit0, qubit1=qubit1, qubit2=qubit2, gate_semantic=gate.gate_semantic, name=gate.name
+        )
 
 
 def get_reindexed_circuit(
@@ -76,12 +85,24 @@ def get_reindexed_circuit(
     qubit_indices: list[int],
     bit_register_size: int = 0,
 ) -> Circuit:
+    """Reindex the qubit indices of the given (replacement) gates in a circuit.
+
+    Args:
+        replacement_gates (Iterable[Gate]): The gates to be reindexed.
+        qubit_indices (list[int]): The new qubit indices.
+        bit_register_size (int): The size of the bit register.
+
+    Returns:
+        The reindexed circuit.
+
+    """
     from opensquirrel.circuit import Circuit
 
     qubit_reindexer = _QubitReindexer(qubit_indices)
-    qubit_register = QubitRegister(len(qubit_indices))
-    bit_register = BitRegister(bit_register_size)
-    register_manager = RegisterManager(qubit_register, bit_register)
+    register_manager = RegisterManager(
+        OrderedDict({DEFAULT_QUBIT_REGISTER_NAME: QubitRegister(len(qubit_indices))}),
+        OrderedDict({DEFAULT_BIT_REGISTER_NAME: BitRegister(bit_register_size)}),
+    )
     replacement_ir = IR()
     for gate in replacement_gates:
         gate_with_reindexed_qubits = gate.accept(qubit_reindexer)

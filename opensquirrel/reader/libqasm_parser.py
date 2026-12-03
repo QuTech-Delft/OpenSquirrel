@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, cast
+from itertools import filterfalse
+from typing import TYPE_CHECKING, Any, ClassVar, cast, overload
 
 import cqasm.v3x as cqasm
+import cqasm.v3x.types as cqasm_types
+import cqasm.v3x.values as cqasm_values
 
 from opensquirrel.circuit import Circuit
 from opensquirrel.default_gate_modifiers import ControlGateModifier, InverseGateModifier, PowerGateModifier
@@ -20,52 +24,67 @@ from opensquirrel.ir import (
     Qubit,
     Statement,
 )
-from opensquirrel.register_manager import RegisterManager
+from opensquirrel.register_manager import (
+    BitRegister,
+    BitRegistry,
+    QubitRegister,
+    QubitRegistry,
+    RegisterManager,
+    Registry,
+)
 
 if TYPE_CHECKING:
     from opensquirrel.ir.single_qubit_gate import SingleQubitGate
 
 
 class LibQasmParser:
+    _MEASURE_ALIASES: ClassVar[dict[str, list[Float]]] = {
+        "measureX": [Float(1), Float(0), Float(0)],
+        "measureY": [Float(0), Float(1), Float(0)],
+        "measureZ": [Float(0), Float(0), Float(1)],
+    }
+
     def __init__(self) -> None:
         self.ir = IR()
 
     @staticmethod
     def _ast_literal_to_ir_literal(
-        ast_literal: cqasm.values.ConstInt | cqasm.values.ConstFloat | None,
+        ast_literal: cqasm_values.ConstInt | cqasm_values.ConstFloat | None,
     ) -> Int | Float | None:
-        if type(ast_literal) not in [cqasm.values.ConstInt, cqasm.values.ConstFloat, type(None)]:
-            msg = f"unrecognized type: {type(ast_literal)}"
+        if type(ast_literal) not in [cqasm_values.ConstInt, cqasm_values.ConstFloat, type(None)]:
+            msg = f"unrecognized type {type(ast_literal)!r}"
             raise TypeError(msg)
-        if isinstance(ast_literal, cqasm.values.ConstInt):
+        if isinstance(ast_literal, cqasm_values.ConstInt):
             return Int(ast_literal.value)
-        if isinstance(ast_literal, cqasm.values.ConstFloat):
+        if isinstance(ast_literal, cqasm_values.ConstFloat):
             return Float(ast_literal.value)
         return None
 
     @staticmethod
     def _type_of(ast_expression: Any) -> type:
+        if isinstance(ast_expression, cqasm.semantic.Variable):
+            return type(ast_expression.typ)
         if isinstance(ast_expression, (cqasm.values.IndexRef, cqasm.values.VariableRef)):
             return type(ast_expression.variable.typ)
         return type(ast_expression)
 
     @staticmethod
     def _size_of(ast_expression: Any) -> int:
-        if isinstance(ast_expression, cqasm.values.IndexRef):
+        if isinstance(ast_expression, cqasm_values.IndexRef):
             return len(ast_expression.indices)
-        if isinstance(ast_expression, cqasm.values.VariableRef):
+        if isinstance(ast_expression, cqasm_values.VariableRef):
             return int(ast_expression.variable.typ.size)
         return 1
 
     @staticmethod
     def _is_qubit_type(ast_expression: Any) -> bool:
         ast_type = LibQasmParser._type_of(ast_expression)
-        return bool(ast_type == cqasm.types.Qubit or ast_type == cqasm.types.QubitArray)
+        return bool(ast_type == cqasm_types.Qubit or ast_type == cqasm_types.QubitArray)
 
     @staticmethod
     def _is_bit_type(ast_expression: Any) -> bool:
         ast_type = LibQasmParser._type_of(ast_expression)
-        return bool(ast_type == cqasm.types.Bit or ast_type == cqasm.types.BitArray)
+        return bool(ast_type == cqasm_types.Bit or ast_type == cqasm_types.BitArray)
 
     @staticmethod
     def _is_gate_instruction(ast_node: Any) -> bool:
@@ -79,27 +98,33 @@ class LibQasmParser:
     def _is_asm_declaration(ast_node: Any) -> bool:
         return isinstance(ast_node, cqasm.semantic.AsmDeclaration)
 
-    def _get_qubits(self, ast_qubit_expression: cqasm.values.VariableRef | cqasm.values.IndexRef) -> list[Qubit]:
+    @staticmethod
+    def _is_comment(ast_node: Any) -> bool:
+        return isinstance(ast_node, cqasm.semantic.Comment)
+
+    def _get_qubits(self, ast_qubit_expression: cqasm_values.VariableRef | cqasm_values.IndexRef) -> list[Qubit]:
         ret = []
-        variable_name = ast_qubit_expression.variable.name
+        qubit_register = self.register_manager.get_qubit_register(ast_qubit_expression.variable.name)
         if isinstance(ast_qubit_expression, cqasm.values.VariableRef):
-            qubit_range = self.register_manager.get_qubit_range(variable_name)
-            ret = [Qubit(index) for index in range(qubit_range.first, qubit_range.first + qubit_range.size)]
+            index_first = qubit_register.virtual_zero_index
+            index_last = index_first + qubit_register.size
+            ret = [Qubit(index) for index in range(index_first, index_last)]
         if isinstance(ast_qubit_expression, cqasm.values.IndexRef):
             int_indices = [int(i.value) for i in ast_qubit_expression.indices]
-            indices = [self.register_manager.get_qubit_index(variable_name, i) for i in int_indices]
+            indices = [qubit_register.virtual_zero_index + i for i in int_indices]
             ret = [Qubit(index) for index in indices]
         return ret
 
-    def _get_bits(self, ast_bit_expression: cqasm.values.VariableRef | cqasm.values.IndexRef) -> list[Bit]:
+    def _get_bits(self, ast_bit_expression: cqasm_values.VariableRef | cqasm_values.IndexRef) -> list[Bit]:
         ret = []
-        variable_name = ast_bit_expression.variable.name
+        bit_register = self.register_manager.get_bit_register(ast_bit_expression.variable.name)
         if isinstance(ast_bit_expression, cqasm.values.VariableRef):
-            bit_range = self.register_manager.get_bit_range(variable_name)
-            ret = [Bit(index) for index in range(bit_range.first, bit_range.first + bit_range.size)]
+            index_first = bit_register.virtual_zero_index
+            index_last = index_first + bit_register.size
+            ret = [Bit(index) for index in range(index_first, index_last)]
         if isinstance(ast_bit_expression, cqasm.values.IndexRef):
             int_indices = [int(i.value) for i in ast_bit_expression.indices]
-            indices = [self.register_manager.get_bit_index(variable_name, i) for i in int_indices]
+            indices = [bit_register.virtual_zero_index + i for i in int_indices]
             ret = [Bit(index) for index in indices]
         return ret
 
@@ -109,11 +134,11 @@ class LibQasmParser:
         For example, for CNOT q[0, 1] q[2, 3], this function returns [[Qubit(0), Qubit(1)], [Qubit(2), Qubit(3)]].
         """
         ret: list[list[Any]] = []
-        for operand in instruction.operands:
+        for operand in instruction.operands:  # ty: ignore[missing-attribute]
             if self._is_qubit_type(operand):
                 ret.append(self._get_qubits(operand))
             else:
-                msg = "argument is not of qubit type"
+                msg = f"argument {operand!r} is not of qubit type"
                 raise TypeError(msg)
         return ret
 
@@ -137,7 +162,7 @@ class LibQasmParser:
         if isinstance(instruction, cqasm.semantic.GateInstruction):
             gate_parameters = self._get_named_gate_parameters(instruction.gate)
         else:
-            gate_parameters = [self._ast_literal_to_ir_literal(parameter) for parameter in instruction.parameters]
+            gate_parameters = [self._ast_literal_to_ir_literal(parameter) for parameter in instruction.parameters]  # ty: ignore[missing-attribute]
         if gate_parameters:
             number_of_operands = len(extended_operands[0])
             extended_gate_parameters = [gate_parameters] * number_of_operands
@@ -149,32 +174,37 @@ class LibQasmParser:
             ]
         return list(zip(*extended_operands, strict=False))
 
-    def _get_expanded_measure_args(self, ast_args: Any) -> list[tuple[Any, ...]]:
+    def _get_expanded_measure_args(self, instruction: cqasm.semantic.NonGateInstruction) -> list[tuple[Any, ...]]:
         """Construct a list with a list of bits and a list of qubits, then return a zip of both lists.
-        For example: [(Qubit(0), Bit(0)), (Qubit(1), Bit(1))]
+        For example: [(Qubit(0), Bit(0)), (Qubit(1), Bit(1))], for non-parameterized measurement,
+        or [(Qubit(0), Bit(0), [Int(1), Int(0), Int(0)]), (Qubit(1), Bit(1), [Int(1), Int(0), Int(0)])],
+        for parameterized measurement.
         """
         # Notice the list is walked in reverse mode
         # This is because the AST measure node has a bit first operand and a qubit second operand
         expanded_args: list[list[Any]] = []
-        for ast_arg in reversed(ast_args):
+
+        for ast_arg in reversed(instruction.operands):
             if self._is_qubit_type(ast_arg):
                 expanded_args.append(self._get_qubits(ast_arg))
             elif self._is_bit_type(ast_arg):
                 expanded_args.append(self._get_bits(ast_arg))
             else:
-                msg = "argument is neither of qubit nor bit type"
+                msg = f"argument {ast_arg!r} is neither of qubit nor bit type"
                 raise TypeError(msg)
+
+        parameters = self._MEASURE_ALIASES.get(instruction.name)
+        if not parameters and instruction.parameters:
+            parameters = [self._ast_literal_to_ir_literal(parameter) for parameter in instruction.parameters]
+        if parameters:
+            number_of_operands = len(expanded_args[0])
+            expanded_args.append([parameters] * number_of_operands)
         return list(zip(*expanded_args, strict=False))
 
     @staticmethod
     def _create_analyzer() -> cqasm.Analyzer:
         without_defaults = False
         return cqasm.Analyzer("3.0", without_defaults)
-
-    @staticmethod
-    def _check_analysis_result(result: Any) -> None:
-        if isinstance(result, list):
-            raise OSError("parsing error: " + ", ".join(result))
 
     def _get_gate_generator(self, instruction: cqasm.semantic.GateInstruction) -> Callable[..., Gate]:
         gate_name = instruction.gate.name
@@ -201,23 +231,85 @@ class LibQasmParser:
     def _get_non_gate_instruction_generator(
         self, instruction: cqasm.semantic.NonGateInstruction
     ) -> Callable[..., NonUnitary | ControlInstruction]:
+        if instruction.name in self._MEASURE_ALIASES:
+            return lambda *args: default_non_unitary_set["measure"](*args)
         if instruction.name in default_control_instruction_set:
             return lambda *args: default_control_instruction_set[instruction.name](*args)
         return lambda *args: default_non_unitary_set[instruction.name](*args)
 
+    @staticmethod
+    @overload
+    def _get_registry(
+        ast: Any,
+        register_cls: type[QubitRegister],
+        type_check: Callable[[Any], bool],
+    ) -> QubitRegistry: ...
+
+    @staticmethod
+    @overload
+    def _get_registry(
+        ast: Any,
+        register_cls: type[BitRegister],
+        type_check: Callable[[Any], bool],
+    ) -> BitRegistry: ...
+
+    @staticmethod
+    def _get_registry(
+        ast: Any,
+        register_cls: type[QubitRegister] | type[BitRegister],
+        type_check: Callable[[Any], bool],
+    ) -> Registry:
+        if register_cls is QubitRegister:
+            registry: QubitRegistry = OrderedDict()
+            for variable in filter(type_check, ast.variables):
+                registry[variable.name] = QubitRegister(variable.typ.size, variable.name)
+            if not registry:
+                registry[QubitRegister.default_name] = QubitRegister(0)
+            return registry
+
+        registry: BitRegistry = OrderedDict()
+        for variable in filter(type_check, ast.variables):
+            registry[variable.name] = BitRegister(variable.typ.size, variable.name)
+        if not registry:
+            registry[BitRegister.default_name] = BitRegister(0)
+        return registry
+
+    def _create_register_manager(self, ast: Any) -> RegisterManager:
+        qubit_registry = self._get_registry(ast, QubitRegister, LibQasmParser._is_qubit_type)
+        bit_registry = self._get_registry(ast, BitRegister, LibQasmParser._is_bit_type)
+        return RegisterManager(qubit_registry, bit_registry)
+
     def circuit_from_string(self, s: str) -> Circuit:
-        # Analysis result will be either an Abstract Syntax Tree (AST) or a list of error messages
+        """Parse a cQASM string into a [Circuit][opensquirrel.Circuit] using the
+        [libQASM](https://qutech-delft.github.io/libqasm/) parser.
+
+        Args:
+            s (str): The cQASM string to be parsed.
+
+        Returns:
+            The parsed circuit.
+
+        """
         analyzer = LibQasmParser._create_analyzer()
-        analysis_result = analyzer.analyze_string(s)
-        LibQasmParser._check_analysis_result(analysis_result)
-        ast = analysis_result
+        ast = cast("cqasm.semantic.Program | list[str]", analyzer.analyze_string(s))
+        if not isinstance(ast, cqasm.semantic.Program):
+            msg = "parsing error: " + ", ".join(ast)
+            raise OSError(msg)
+
+        if ast.block is None:
+            msg = "AST does not have a Block"
+            raise TypeError(msg)
 
         # Create RegisterManager
-        self.register_manager = RegisterManager.from_ast(ast)
+        self.register_manager = self._create_register_manager(ast)
 
-        # Parse statements
+        if not self.register_manager:
+            msg = "parsing error: no registers found"
+            raise OSError(msg)
+
         expanded_args: list[tuple[Any, ...]] = []
-        for statement in ast.block.statements:
+        # Parse statements
+        for statement in filterfalse(LibQasmParser._is_comment, ast.block.statements):
             instruction_generator: Callable[..., Statement]
             if LibQasmParser._is_gate_instruction(statement):
                 instruction_generator = self._get_gate_generator(statement)
@@ -225,8 +317,8 @@ class LibQasmParser:
             elif LibQasmParser._is_non_gate_instruction(statement):
                 instruction_generator = self._get_non_gate_instruction_generator(statement)
                 expanded_args = (
-                    self._get_expanded_measure_args(statement.operands)
-                    if statement.name == "measure"
+                    self._get_expanded_measure_args(statement)
+                    if statement.name == "measure" or statement.name in self._MEASURE_ALIASES
                     else self._get_expanded_instruction_args(statement)
                 )
             elif LibQasmParser._is_asm_declaration(statement):
@@ -243,5 +335,4 @@ class LibQasmParser:
                 for args in expanded_args:
                     self.ir.add_statement(instruction_generator(*args))
                 expanded_args = []
-
         return Circuit(self.register_manager, self.ir)

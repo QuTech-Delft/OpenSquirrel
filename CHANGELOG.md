@@ -10,11 +10,36 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 * **Fixed** for any bug fixes.
 * **Removed** for now removed features.
 
-## [ 0.9.1 ] - [ 2025-07-30 ]
+## [ 1.0.0 ] - [ 2026-12-03 ]
+
+### Added
+
+- Add `TwoQubitGatesMerger` documentation
+- Add `MIPMapper` documentation
+- Add Single Gate Multi Qubit (SGMQ) notation to the `CircuitBuilder`
+- The cycle time [seconds] can be set when instantiating the `QuantifySchedulerExporter` through the `cycle_time`
+parameter
+- `CircuitBuilder` accepts multiple (qu)bit registers through `add_register` method
+- Docstrings added to (user facing) public methods
+- Add `interaction_graph` as a property of the `Circuit`
+- Add `mapping` as an attribute of the `Circuit`, which contains an identity mapping, prior to any 
+arbitrarily applied mapper pass.
+- The measure instruction accepts an axis parameter
+- `MeasureDecomposer` to decompose arbitrary measurements to a decomposition of single-qubit gates and a +Z measurement
+- `CircuitAnalyzer` analyzer pass for computing structural circuit metrics (size, interaction graph, gate dependency graph, density)
+- Metrics computed by the `CircuitAnalyzer` can be (de)selected through the `metrics` and `exclude_metrics` parameters, and a configurable per-metric time-out can be set through the `timeout` parameter
+- `Can2CZDecomposer` to decompose arbitrary two-qubit gates.
+- The following 2-qubit gates: `CV`, `CY`, `DCNOT`, `ECR`, `ISWAP`, `InvSqrtSWAP`, `M`, `MS`, `SqrtISWAP`, and `SqrtSWAP`
+- Add `add_instruction` method to the `CircuitBuilder`
+- libQASM parser accepts measure instruction aliases: `measureX`, `measureY`, and `measureZ`
+- libQASM 1.7.0 integrated
+- The following 3-qubit gates: `CCX` (alias `CCNOT`) and `CSWAP`
+- `ThreeQubitGateDecomposer` to decompose the 3-qubit gates into CZ gates and single-qubit gates
+- The `CqasmV1Exporter` exports the Toffoli gate
 
 ### Fixed
 
-- `SingleQubitGate.__mul__` tries to match and replace with a default gate
+- Broken link to examples in `README.md`
 
 ## [ 0.9.0 ] - [ 2025-12-19 ]
 

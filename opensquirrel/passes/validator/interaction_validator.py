@@ -1,7 +1,8 @@
 import itertools
 from typing import Any
 
-from opensquirrel.ir import IR, Instruction, Qubit
+from opensquirrel.ir import IR
+from opensquirrel.ir.two_qubit_gate import TwoQubitGate
 from opensquirrel.passes.validator.general_validator import Validator
 
 
@@ -11,26 +12,23 @@ class InteractionValidator(Validator):
         self.connectivity = connectivity
 
     def validate(self, ir: IR) -> None:
-        """
-        Check if the circuit interactions faciliate a 1-to-1 mapping to the target hardware.
+        """Check if the circuit interactions faciliate a 1-to-1 mapping to the target hardware.
 
         Args:
             ir (IR): The intermediate representation of the circuit to be checked.
 
         Raises:
-            ValueError: If the circuit can't be mapped to the target hardware.
+            ValueError: If the circuit cannot be mapped to the target hardware.
+
         """
         non_executable_interactions = []
         for statement in ir.statements:
-            if not isinstance(statement, Instruction):
+            if not isinstance(statement, TwoQubitGate):
                 continue
-            args = statement.arguments
-            if args and len(args) > 1 and all(isinstance(arg, Qubit) for arg in args):
-                qubit_args = [arg for arg in args if isinstance(arg, Qubit)]
-                qubit_index_pairs = [(q0.index, q1.index) for q0, q1 in itertools.pairwise(qubit_args)]
-                for i, j in qubit_index_pairs:
-                    if j not in self.connectivity.get(str(i), []):
-                        non_executable_interactions.append((i, j))
+            qubit_index_pairs = itertools.pairwise(statement.qubit_indices)
+            for i, j in qubit_index_pairs:
+                if j not in self.connectivity.get(str(i), []):
+                    non_executable_interactions.append((i, j))
 
         if non_executable_interactions:
             error_message = (

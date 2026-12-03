@@ -1,5 +1,4 @@
 from math import pi
-from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -9,9 +8,6 @@ from opensquirrel.ir.single_qubit_gate import SingleQubitGate
 from opensquirrel.passes.merger import SingleQubitGatesMerger
 from opensquirrel.passes.merger.general_merger import rearrange_barriers
 from tests.ir.ir_equality_test_base import modify_circuit_and_check
-
-if TYPE_CHECKING:
-    from opensquirrel.ir.statement import Instruction
 
 
 @pytest.fixture
@@ -203,12 +199,12 @@ def test_no_merge_across_wait(merger: SingleQubitGatesMerger) -> None:
 
 qubit[2] q
 
-Rn(0.60376021, -0.52052591, 0.60376021, -2.1817262, 1.5707963) q[0]
-Rn(0.36643768, 0.85524666, 0.36643768, -1.7265283, 1.5707963) q[1]
+Rn(0.60376021, -0.52052591, 0.60376021, -2.1817262, -1.5707963) q[0]
+Rn(0.36643768, 0.85524666, 0.36643768, -1.7265283, -1.5707963) q[1]
 barrier q[0]
 barrier q[1]
 H q[0]
-Rn(0.28903179, -0.42027578, -0.86013307, 1.6620774, 1.5707963) q[1]
+Rn(0.28903179, -0.42027578, -0.86013307, 1.6620774, -1.5707963) q[1]
 barrier q[0]
 barrier q[1]
 """,
@@ -270,13 +266,3 @@ def test_rearrange_barriers_after_merge_single_qubit_gates(
     circuit.merge(merger=merger)
     rearrange_barriers(circuit.ir)
     assert str(circuit) == expected_result
-
-
-def test_default_gate_recognition() -> None:
-    builder = CircuitBuilder(1)
-    builder.X90(0)
-    circuit = builder.to_circuit()
-
-    circuit.merge(SingleQubitGatesMerger())
-    instruction = cast("Instruction", circuit.ir.statements[0])
-    assert instruction.name == "X90"

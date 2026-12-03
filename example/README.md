@@ -1,21 +1,21 @@
 
-The documentation for the code can be found in various Jupyter notebooks located in the `tutorials` folder.
+The documentation for the code can be found in the Jupyter notebook `decompositions.ipynb`.
 
-`Jupyter` and `sympy` are required to access the notebooks. These can be installed all at once by running:
+`Jupyter` and `sympy` are required to access the notebook. These can be installed by running:
 
 ```shell
-$ pip install opensquirrel[examples]
+$ uv pip install opensquirrel[examples]
 ```
 
 Alternatively, one can install both packages manually:
 ```shell
-$ pip install jupyter sympy
+$ uv pip install jupyter sympy
 ```
 
-To open the `Jupyter` notebooks, one can run
+To open the Jupyter notebook, one can run
 
 ```shell
-jupyter notebook
+jupyter notebook decompositions.ipynb
 ```
 
-in the `example/tutorials` folder.
+in the `example/` folder.

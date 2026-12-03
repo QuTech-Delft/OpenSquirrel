@@ -11,18 +11,28 @@ if TYPE_CHECKING:
 
 
 class SWAP2CZDecomposer(Decomposer):
-    """Predefined decomposition of SWAP gate to Ry rotations and 3 CZ gates.
-    ---x---     -------------•-[Ry(-pi/2)]-•-[Ry(+pi/2)]-•-------------
-       |     →               |             |             |
-    ---x---     -[Ry(-pi/2)]-•-[Ry(+pi/2)]-•-[Ry(-pi/2)]-•-[Ry(+pi/2)]-
-    Note:
-        This decomposition preserves the global phase of the SWAP gate.
-    """
+    def decompose(self, instruction: Gate) -> list[Gate]:
+        """Predefined decomposition of SWAP gate to 3 CZ gates and Ry rotations.
 
-    def decompose(self, gate: Gate) -> list[Gate]:
-        if gate.name != "SWAP":
-            return [gate]
-        qubit0, qubit1 = gate.get_qubit_operands()
+        ![image](../../../_static/swap2cz.png#only-light)
+        ![image](../../../_static/swap2cz_dm.png#only-dark)
+
+        Note:
+            This decomposition preserves the global phase of the SWAP gate.
+
+        Args:
+            instruction: SWAP gate to decompose.
+
+        Returns:
+            A sequence of 3 CZ gates and Ry rotations that decompose the SWAP gate.
+
+        """
+        if instruction.name != "SWAP":
+            return [instruction]
+
+        gate = instruction
+
+        qubit0, qubit1 = gate.qubit_operands
         return [
             Ry(qubit1, -pi / 2),
             CZ(qubit0, qubit1),

@@ -1,31 +1,34 @@
 from __future__ import annotations
 
 from math import pi
-from typing import TYPE_CHECKING
 
 from opensquirrel import CZ, Ry
+from opensquirrel.ir import Gate
 from opensquirrel.passes.decomposer.general_decomposer import Decomposer
-
-if TYPE_CHECKING:
-    from opensquirrel.ir import Gate
 
 
 class CNOT2CZDecomposer(Decomposer):
-    """Predefined decomposition of CNOT gate to CZ gate with Y rotations.
+    def decompose(self, instruction: Gate) -> list[Gate]:
+        """Predefined decomposition of CNOT gate into CZ gate with Ry rotations.
 
-    ---•---     -----------------•----------------
-       |     →                   |
-    ---⊕---     --[Ry(-pi/2)]---[Z]---[Ry(pi/2)]--
+        ![image](../../../_static/cnot2cz.png#only-light)
+        ![image](../../../_static/cnot2cz_dm.png#only-dark)
 
-    Note:
-        This decomposition preserves the global phase of the CNOT gate.
-    """
+        Note:
+            This decomposition preserves the global phase of the CNOT gate.
 
-    def decompose(self, gate: Gate) -> list[Gate]:
-        if gate.name != "CNOT":
-            return [gate]
+        Args:
+            instruction (Instruction): CNOT gate to decompose.
 
-        control_qubit, target_qubit = gate.get_qubit_operands()
+        Returns:
+            A sequence of gates, Ry(-π/2)-CZ-Ry(π/2), that decompose the CNOT gate.
+
+        """
+        if not isinstance(instruction, Gate) or instruction.name != "CNOT":
+            return [instruction]
+
+        gate = instruction
+        control_qubit, target_qubit = gate.qubit_operands
         return [
             Ry(target_qubit, -pi / 2),
             CZ(control_qubit, target_qubit),

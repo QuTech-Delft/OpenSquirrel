@@ -1,18 +1,17 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol, SupportsFloat, SupportsInt, cast, overload, runtime_checkable
 
 import numpy as np
 from numpy.typing import ArrayLike, DTypeLike, NDArray
 
+from opensquirrel.common import ATOL
 from opensquirrel.ir.ir import IRNode, IRVisitor
 
 
-class Expression(IRNode, ABC):
-    pass
+class Expression(IRNode, ABC): ...
 
 
 @runtime_checkable
@@ -40,8 +39,12 @@ class String(Expression):
             self.value = str(value)
             return
 
-        msg = "value must be a str"
+        msg = f"value {value!r} must be a str"
         raise TypeError(msg)
+
+    def accept(self, visitor: IRVisitor) -> Any:
+        """Accepts visitor and processes this IR node."""
+        return visitor.visit_str(self)
 
     def __str__(self) -> str:
         """Cast the ``String`` object to a built-in Python ``str``.
@@ -51,9 +54,6 @@ class String(Expression):
         """
         return self.value
 
-    def accept(self, visitor: IRVisitor) -> Any:
-        return visitor.visit_str(self)
-
 
 @dataclass(init=False)
 class Float(Expression):
@@ -61,6 +61,7 @@ class Float(Expression):
 
     Attributes:
         value: value of the ``Float`` object.
+
     """
 
     value: float
@@ -75,8 +76,12 @@ class Float(Expression):
             self.value = float(value)
             return
 
-        msg = "value must be a float"
+        msg = f"value {value!r} must be a float"
         raise TypeError(msg)
+
+    def accept(self, visitor: IRVisitor) -> Any:
+        """Accepts visitor and processes this IR node."""
+        return visitor.visit_float(self)
 
     def __float__(self) -> float:
         """Cast the ``Float`` object to a built-in Python ``float``.
@@ -85,9 +90,6 @@ class Float(Expression):
             Built-in Python ``float`` representation of the ``Float``.
         """
         return self.value
-
-    def accept(self, visitor: IRVisitor) -> Any:
-        return visitor.visit_float(self)
 
 
 @dataclass(init=False)
@@ -110,8 +112,12 @@ class Int(Expression):
             self.value = int(value)
             return
 
-        msg = "value must be an int"
+        msg = f"value {value!r} must be an int"
         raise TypeError(msg)
+
+    def accept(self, visitor: IRVisitor) -> Any:
+        """Accepts visitor and processes this IR node."""
+        return visitor.visit_int(self)
 
     def __int__(self) -> int:
         """Cast the ``Int`` object to a built-in Python ``int``.
@@ -120,9 +126,6 @@ class Int(Expression):
             Built-in Python ``int`` representation of the ``Int``.
         """
         return self.value
-
-    def accept(self, visitor: IRVisitor) -> Any:
-        return visitor.visit_int(self)
 
 
 @dataclass(init=False)
@@ -135,17 +138,18 @@ class Bit(Expression):
         elif isinstance(index, Bit):
             self.index = index.index
         else:
-            msg = "index must be a BitLike"
+            msg = f"index {index!r} must be a BitLike"
             raise TypeError(msg)
+
+    def accept(self, visitor: IRVisitor) -> Any:
+        """Accepts visitor and processes this IR node."""
+        return visitor.visit_bit(self)
 
     def __hash__(self) -> int:
         return hash(str(self.__class__) + str(self.index))
 
     def __repr__(self) -> str:
         return f"Bit[{self.index}]"
-
-    def accept(self, visitor: IRVisitor) -> Any:
-        return visitor.visit_bit(self)
 
 
 @dataclass(init=False)
@@ -164,8 +168,12 @@ class Qubit(Expression):
         elif isinstance(index, Qubit):
             self.index = index.index
         else:
-            msg = "index must be a QubitLike"
+            msg = f"index {index!r} must be a QubitLike"
             raise TypeError(msg)
+
+    def accept(self, visitor: IRVisitor) -> Any:
+        """Accepts visitor and processes this IR node."""
+        return visitor.visit_qubit(self)
 
     def __hash__(self) -> int:
         return hash(str(self.__class__) + str(self.index))
@@ -173,11 +181,8 @@ class Qubit(Expression):
     def __repr__(self) -> str:
         return f"Qubit[{self.index}]"
 
-    def accept(self, visitor: IRVisitor) -> Any:
-        return visitor.visit_qubit(self)
 
-
-class BaseAxis(Sequence[np.float64], Expression, ABC):
+class BaseAxis(Expression, ABC):
     _len = 3
 
     def __init__(self, *axis: AxisLike) -> None:
@@ -205,25 +210,7 @@ class BaseAxis(Sequence[np.float64], Expression, ABC):
         """
         self._value = self.parse(axis)
 
-    @overload
-    def __getitem__(self, i: int, /) -> np.float64: ...
-
-    @overload
-    def __getitem__(self, s: slice, /) -> list[np.float64]: ...
-
-    def __getitem__(self, index: int | slice, /) -> np.float64 | list[np.float64]:
-        """Get the item at `index`."""
-        return cast("np.float64", self.value[index])
-
-    def __len__(self) -> int:
-        """Length of the axis, which is always 3."""
-        return self._len
-
-    def __repr__(self) -> str:
-        """String representation of the ``BaseAxis``."""
-        return f"{self.__class__.__name__}{self.value}"
-
-    def __array__(self, dtype: DTypeLike = None, *, copy: bool | None = None) -> NDArray[Any]:
+    def __array__(self, dtype: DTypeLike | None = None, *, copy: bool | None = None) -> NDArray[Any]:
         """Convert the ``BaseAxis`` data to an array."""
         return np.array(self.value, dtype=dtype, copy=copy)
 
@@ -234,7 +221,25 @@ class BaseAxis(Sequence[np.float64], Expression, ABC):
         """
         if not isinstance(other, self.__class__):
             return False
-        return np.array_equal(self, other)
+        return np.allclose(self, other, atol=ATOL)
+
+    @overload
+    def __getitem__(self, i: int, /) -> np.float64: ...
+
+    @overload
+    def __getitem__(self, s: slice, /) -> NDArray[np.float64]: ...
+
+    def __getitem__(self, index: int | slice, /) -> np.float64 | NDArray[np.float64]:
+        """Get the item at `index`."""
+        return self.value[index]
+
+    def __len__(self) -> int:
+        """Length of the axis, which is always 3."""
+        return self._len
+
+    def __repr__(self) -> str:
+        """String representation of the ``BaseAxis``."""
+        return f"{self.__class__.__name__}{self.value}"
 
 
 class Axis(BaseAxis):
@@ -247,7 +252,7 @@ class Axis(BaseAxis):
     def parse(axis: AxisLike) -> NDArray[np.float64]:
         """Parse and validate an ``AxisLike``.
 
-        Check if the `axis` can be cast to a 1DArray of length 3, raise an error otherwise.
+        Checks if the `axis` can be cast to a 1DArray of length 3, raise an error otherwise.
         After casting to an array, the axis is normalized.
 
         Args:
@@ -262,24 +267,23 @@ class Axis(BaseAxis):
         try:
             axis = np.asarray(axis, dtype=np.float64)
         except (ValueError, TypeError) as e:
-            msg = "axis requires an ArrayLike"
+            msg = f"axis {axis!r} requires an ArrayLike"
             raise TypeError(msg) from e
         axis = axis.flatten()
         if len(axis) != 3:
-            msg = f"axis requires an ArrayLike of length 3, but received an ArrayLike of length {len(axis)}"
+            msg = f"axis has size {len(axis)!r}: requires an ArrayLike of length 3"
             raise ValueError(msg)
         if np.all(axis == 0):
-            msg = "axis requires at least one element to be non-zero"
+            msg = "all elements of axis are zero: requires a non-zero axis"
             raise ValueError(msg)
         axis = cast("NDArray[np.float64]", axis)
         return axis / np.linalg.norm(axis)
 
     def accept(self, visitor: IRVisitor) -> Any:
-        """Accept the ``Axis``."""
+        """Accepts visitor and processes this IR node."""
         return visitor.visit_axis(self)
 
 
-# Type Aliases
 BitLike = SupportsInt | Bit
 QubitLike = SupportsInt | Qubit
 AxisLike = ArrayLike | Axis

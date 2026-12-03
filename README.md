@@ -7,16 +7,9 @@
 [![pytest](https://img.shields.io/badge/py-test-blue?logo=pytest)](https://github.com/pytest-dev/pytest)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
-```
- ,;;:;,
-   ;;;;;
-  ,:;;:;    ,'=.
-  ;:;:;' .=" ,'_\
-  ':;:;,/  ,__:=@
-   ';;:;  =./)_
- jgs `"=\_  )_"`
-          ``'"`
-```
+<p align="center">
+    <img src="docs/_static/opensquirrel_logo.png" alt="OpenSquirrel logo" width="350">
+</p>
 
 OpenSquirrel is a quantum compiler that chooses a _modular_, over a _configurable_,
 approach to prepare and optimize quantum circuits for heterogeneous target architectures.
@@ -75,7 +68,7 @@ circuit = builder.to_circuit()
 Alternatively, one can define the same circuit as a cQASM string:
 
 ```python
-cqasm_string = ("""
+cqasm_string = """
     version 3.0
 
     qubit q
@@ -84,15 +77,16 @@ cqasm_string = ("""
     Z q
     Y q
     Rx(1.0471976) q
-""")
+"""
 
 from opensquirrel.circuit import Circuit
+
 circuit = Circuit.from_string(cqasm_string)
 ```
 
 The circuit can then be decomposed using a decomposition strategy.
 The different decomposition strategies can be found in the
-[examples](https://github.com/QuTech-Delft/OpenSquirrel/tree/develop/example/tutorials).
+[example folder](https://github.com/QuTech-Delft/OpenSquirrel/tree/develop/example).
 In the example below, the circuit is decomposed using the Z-Y-Z decomposer.
 
 ```python
@@ -141,7 +135,7 @@ The contribution guidelines and set up can be found
 ## Licensing
 
 OpenSquirrel is licensed under the Apache License, Version 2.0. See
-[LICENSE](https://github.com/QuTech-Delft/OpenSquirrel/blob/master/LICENSE.md) for the full license text.
+[LICENSE](https://github.com/QuTech-Delft/OpenSquirrel/blob/main/LICENSE.md) for the full license text.
 
 
 ## Authors

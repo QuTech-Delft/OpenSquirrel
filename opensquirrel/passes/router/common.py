@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import itertools
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING
 
 import networkx as nx
 
 from opensquirrel import SWAP
 from opensquirrel.exceptions import NoRoutingPathError
-from opensquirrel.ir import IR, Gate, Instruction, Statement
+from opensquirrel.ir import IR, Instruction, Statement
+from opensquirrel.ir.two_qubit_gate import TwoQubitGate
 
 if TYPE_CHECKING:
     from opensquirrel import Connectivity
@@ -23,7 +24,7 @@ def get_graph(connectivity: Connectivity) -> nx.Graph:
         connectivity (dict[str, list[int]]): Connectivity mapping of physical qubits.
 
     Returns:
-        nx.Graph: Networkx graph from the given connectivity.
+        Graph of the given connectivity.
 
     """
     return nx.Graph({int(start): ends for start, ends in connectivity.items()})
@@ -36,7 +37,7 @@ def get_identity_mapping(qubit_register_size: int) -> dict[int, int]:
         qubit_register_size (int): The size of the qubit register.
 
     Returns:
-        dict[int, int]: An identity mapping.
+        An identity mapping.
 
     """
     return {qubit_index: qubit_index for qubit_index in range(qubit_register_size)}
@@ -58,7 +59,7 @@ class ProcessSwaps:
             connectivity (dict[str, list[int]]): Connectivity mapping of physical qubits.
             pathfinder (PathFinderType): The pathfinder algorithm.
         Returns:
-            IR: IR with the SWAPs processed through.
+            IR with the SWAPs processed through.
 
         """
         graph = get_graph(connectivity)
@@ -82,15 +83,15 @@ class ProcessSwaps:
             initial_mapping (dict[int, int]): The initial mapping of the qubits.
             pathfinder (Callable[[nx.Graph, int, int], list[int]]):
         Returns:
-            dict[int, SWAP]: An mapping from the insert position to SWAP instruction.
+            An mapping from the insert position to SWAP instruction.
 
         """
         planned_swaps: dict[int, SWAP] = {}
         temp_mapping = initial_mapping.copy()
 
         for statement_index, statement in enumerate(ir.statements):
-            if isinstance(statement, Gate) and len(statement.get_qubit_operands()) == 2:
-                q0, q1 = statement.get_qubit_operands()
+            if isinstance(statement, TwoQubitGate):
+                q0, q1 = statement.qubit_operands
                 physical_q0_index = temp_mapping[q0.index]
                 physical_q1_index = temp_mapping[q1.index]
 
@@ -98,7 +99,7 @@ class ProcessSwaps:
                     try:
                         path = pathfinder(graph, physical_q0_index, physical_q1_index)
                     except nx.NetworkXNoPath as e:
-                        msg = f"No routing path available between qubit {q0.index} and qubit {q1.index}"
+                        msg = f"no routing path available between qubits {q0.index!r} and {q1.index!r}"
                         raise NoRoutingPathError(msg) from e
 
                     base_offset = len(planned_swaps)
@@ -120,7 +121,7 @@ class ProcessSwaps:
             planned_swaps (dict[int, SWAP]): The mapping from the insert position to SWAP instruction.
             initial_mapping (dict[int, int]): The initial mapping of the qubits.
         Returns:
-            list[Statement]: An updated list of IR Statements.
+            An updated list of IR Statements.
 
         """
         new_ir_statements: list[Statement] = []
@@ -129,19 +130,18 @@ class ProcessSwaps:
         for statement in ir.statements:
             while len(new_ir_statements) in planned_swaps:
                 swap_gate = planned_swaps[len(new_ir_statements)]
-                swap_qubit_indices = tuple(qubit.index for qubit in swap_gate.get_qubit_operands())
-                ProcessSwaps._update_mapping_for_swap(new_mapping, swap_qubit_indices)
+                ProcessSwaps._update_mapping_for_swap(new_mapping, swap_gate.qubit_indices)
                 new_ir_statements.append(swap_gate)
 
             if isinstance(statement, Instruction):
-                for qubit in statement.get_qubit_operands():
+                for qubit in statement.qubit_operands:
                     qubit.index = new_mapping[qubit.index]
 
             new_ir_statements.append(statement)
         return new_ir_statements
 
     @staticmethod
-    def _update_mapping_for_swap(mapping: dict[int, int], swap_qubit_indices: tuple[int, ...]) -> None:
+    def _update_mapping_for_swap(mapping: dict[int, int], swap_qubit_indices: Iterable[int]) -> None:
         """Updates the mapping for the given swap qubit indices.
 
         Args:

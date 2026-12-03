@@ -4,9 +4,11 @@ import math
 from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
+import numpy as np
+
 from opensquirrel import Init, Measure, Reset, Wait
 from opensquirrel.common import ATOL
-from opensquirrel.exceptions import ExporterError, UnsupportedGateError
+from opensquirrel.exceptions import ExporterError, UnsupportedGateError, UnsupportedMeasureError
 from opensquirrel.ir import (
     ControlInstruction,
     Gate,
@@ -17,7 +19,7 @@ from opensquirrel.passes.exporter.general_exporter import Exporter
 
 try:
     import quantify_scheduler
-    from quantify_scheduler.schedules import Schedulable  # noqa: TC002
+    from quantify_scheduler.schedules import Schedulable  # ruff: ignore[typing-only-third-party-import]
     from quantify_scheduler.schedules.schedule import TimingConstraint
 except ModuleNotFoundError:
     pass
@@ -37,20 +39,29 @@ FIXED_POINT_DEG_PRECISION = 5  # Radian to degree conversion outcome precision.
 
 
 class QuantifySchedulerExporter(Exporter):
-    def __init__(self, operation_cycles: OperationCycles | None = None, **kwargs: Any) -> None:
+    def __init__(
+        self, cycle_time: float = CYCLE_TIME, operation_cycles: OperationCycles | None = None, **kwargs: Any
+    ) -> None:
         super().__init__(**kwargs)
+        self._cycle_time = cycle_time
         self._operation_cycles = operation_cycles
 
     def export(self, circuit: Circuit) -> quantify_scheduler.Schedule:
+        """Exports the given circuit to the [quantify-scheduler](https://quantify-os.org/docs/quantify-scheduler/)
+        format.
+
+        Args:
+            circuit (Circuit): The quantum circuit to export.
+
+        Returns:
+            The quantify-scheduler [Schedule](https://quantify-os.org/docs/quantify-scheduler/v0.26.0/autoapi/quantify_scheduler/index.html#quantify_scheduler.Schedule)
+            representation of the circuit.
+
+        """
+
         if "quantify_scheduler" not in globals():
-
-            class QuantifySchedulerNotInstalled:
-                def __getattr__(self, attr_name: Any) -> None:
-                    msg = "quantify-scheduler is not installed, or cannot be installed on your system"
-                    raise ModuleNotFoundError(msg)
-
-            global quantify_scheduler
-            quantify_scheduler = QuantifySchedulerNotInstalled()
+            msg = "quantify-scheduler is not installed, or cannot be installed on your system"
+            raise ModuleNotFoundError(msg)
 
         try:
             # Create circuit, with measure data
@@ -60,7 +71,7 @@ class QuantifySchedulerExporter(Exporter):
             # Obtain ALAP reference timing for schedulables
             schedulables = list(schedule_creator.schedule.schedulables.values())
             if schedulables:
-                scheduler = _Scheduler(circuit.register_manager, schedulables, self._operation_cycles)
+                scheduler = _Scheduler(circuit.register_manager, schedulables, self._cycle_time, self._operation_cycles)
                 circuit.ir.reverse().accept(scheduler)
 
                 # Update timing constraints of schedulables
@@ -71,8 +82,8 @@ class QuantifySchedulerExporter(Exporter):
 
         except UnsupportedGateError as e:
             msg = (
-                f"cannot export circuit: {e}. "
-                "Decompose all gates to the gate set supported by quantify-scheduler first, i.e., "
+                f"cannot export circuit: {e}, "
+                "decompose all gates to the gate set supported by quantify-scheduler, i.e., "
                 "(init, reset, H, Rx, Ry, Rz, CNOT, CZ, measure)"
             )
             raise ExporterError(msg) from e
@@ -80,14 +91,16 @@ class QuantifySchedulerExporter(Exporter):
         return schedule_creator.schedule
 
 
-class OperationRecord:
+class _OperationRecord:
     def __init__(
         self,
         qubit_register_size: int,
         schedulables: list[Schedulable],
+        cycle_time: float,
         operation_cycles: OperationCycles | None,
     ) -> None:
         self._schedulables = schedulables
+        self._cycle_time = cycle_time
         self._operation_cycles = operation_cycles
         self._cycles: list[int] = [0] * qubit_register_size
         self._ref_index: list[int] = list(range(qubit_register_size))
@@ -99,7 +112,7 @@ class OperationRecord:
 
     @staticmethod
     def get_index_of_max_value(input_list: list[int]) -> int:
-        return max(range(len(input_list)), key=input_list.__getitem__)
+        return max(range(len(input_list)), key=lambda i: input_list[i])
 
     @property
     def schedulable_timing_constraints(self) -> dict[str, TimingConstraint]:
@@ -112,7 +125,7 @@ class OperationRecord:
 
         operation_cycles = self._get_operation_cycles(schedulable) if ref_schedulable else 0
         cycle = self._cycles[pertinent_qubit_index] + operation_cycles
-        waiting_time = -1.0 * ((cycle - operation_cycles) - ref_cycle) * CYCLE_TIME
+        waiting_time = -1.0 * ((cycle - operation_cycles) - ref_cycle) * self._cycle_time
         self._set_timing_constraints(schedulable, ref_schedulable, waiting_time)
 
         self._set_reference(qubit_indices, schedulable, cycle)
@@ -125,7 +138,7 @@ class OperationRecord:
         self._process_barriers()
         self._cycles[qubit_index] += cycles
 
-    def _get_reference(self, qubit_indices: list[int]) -> tuple[int, Schedulable, int]:
+    def _get_reference(self, qubit_indices: list[int]) -> tuple[int, Schedulable | None, int]:
         schedulable_counts = [self._cycles[qubit_index] for qubit_index in qubit_indices]
         pertinent_qubit_index = qubit_indices[self.get_index_of_max_value(schedulable_counts)]
         ref_schedulable, ref_counter_value = self._ref_schedulables[pertinent_qubit_index]
@@ -139,11 +152,11 @@ class OperationRecord:
         self._cycles = temp_cycles
 
     def _set_timing_constraints(
-        self, schedulable: Schedulable, ref_schedulable: Schedulable, waiting_time: float
+        self, schedulable: Schedulable, ref_schedulable: Schedulable | None, waiting_time: float
     ) -> None:
         if not ref_schedulable:
             timing_constraint = TimingConstraint(
-                ref_schedulable=None,
+                ref_schedulable="",
                 ref_pt="end",
                 ref_pt_new="end",
                 rel_time=0,
@@ -169,9 +182,9 @@ class OperationRecord:
             self._barrier_record = []
 
     def _get_operation_cycles(self, schedulable: Schedulable) -> int:
-        if not self._operation_cycles:
+        if not self._operation_cycles or (operation_name := schedulable.get("name")) is None:
             return DEFAULT_OPERATION_CYCLES
-        operation_name = schedulable.get("name").split()[0]
+        operation_name = operation_name.split()[0]
         return self._operation_cycles.get(operation_name, DEFAULT_OPERATION_CYCLES)
 
 
@@ -180,23 +193,21 @@ class _Scheduler(IRVisitor):
         self,
         register_manager: RegisterManager,
         schedulables: list[Schedulable],
+        cycle_time: float,
         operation_cycles: OperationCycles | None,
     ) -> None:
-        self._qubit_register_size = register_manager.get_qubit_register_size()
-        self._operation_cycles = operation_cycles
-        self._operation_record = OperationRecord(self._qubit_register_size, schedulables, operation_cycles)
+        self._qubit_register_size = register_manager.qubit_register_size
+        self._operation_record = _OperationRecord(self._qubit_register_size, schedulables, cycle_time, operation_cycles)
 
     @property
-    def operation_record(self) -> OperationRecord:
+    def operation_record(self) -> _OperationRecord:
         return self._operation_record
 
     def visit_gate(self, gate: Gate) -> None:
-        qubit_indices = [qubit.index for qubit in gate.get_qubit_operands()]
-        self._operation_record.set_schedulable_timing_constraints(qubit_indices)
+        self._operation_record.set_schedulable_timing_constraints(gate.qubit_indices)
 
     def visit_non_unitary(self, non_unitary: NonUnitary) -> None:
-        qubit_indices = [qubit.index for qubit in non_unitary.get_qubit_operands()]
-        self._operation_record.set_schedulable_timing_constraints(qubit_indices)
+        self._operation_record.set_schedulable_timing_constraints(non_unitary.qubit_indices)
 
     def visit_control_instruction(self, control_instruction: ControlInstruction) -> None:
         if isinstance(control_instruction, Wait):
@@ -228,7 +239,7 @@ class _ScheduleCreator(IRVisitor):
             # Hadamard gate.
             self.schedule.add(
                 quantify_scheduler.operations.gate_library.H(self._get_qubit_string(gate.qubit)),
-                label=self._get_operation_label("H", gate.get_qubit_operands()),
+                label=self._get_operation_label("H", gate.qubit_operands),
             )
             return
         if abs(gate.bsr.axis[2]) < ATOL:
@@ -240,7 +251,7 @@ class _ScheduleCreator(IRVisitor):
                 quantify_scheduler.operations.gate_library.Rxy(
                     theta=theta, phi=phi, qubit=self._get_qubit_string(gate.qubit)
                 ),
-                label=self._get_operation_label("Rxy", gate.get_qubit_operands()),
+                label=self._get_operation_label("Rxy", gate.qubit_operands),
             )
             return
         if abs(gate.bsr.axis[0]) < ATOL and abs(gate.bsr.axis[1]) < ATOL:
@@ -248,7 +259,7 @@ class _ScheduleCreator(IRVisitor):
             theta = round(math.degrees(gate.bsr.angle), FIXED_POINT_DEG_PRECISION)
             self.schedule.add(
                 quantify_scheduler.operations.gate_library.Rz(theta=theta, qubit=self._get_qubit_string(gate.qubit)),
-                label=self._get_operation_label("Rz", gate.get_qubit_operands()),
+                label=self._get_operation_label("Rz", gate.qubit_operands),
             )
             return
         raise UnsupportedGateError(gate)
@@ -257,7 +268,7 @@ class _ScheduleCreator(IRVisitor):
         if gate.name not in ["CNOT", "CZ"]:
             raise UnsupportedGateError(gate)
 
-        control_qubit, target_qubit = gate.get_qubit_operands()
+        control_qubit, target_qubit = gate.qubit_operands
 
         if gate.name == "CNOT":
             self.schedule.add(
@@ -265,7 +276,7 @@ class _ScheduleCreator(IRVisitor):
                     qC=self._get_qubit_string(control_qubit),
                     qT=self._get_qubit_string(target_qubit),
                 ),
-                label=self._get_operation_label("CNOT", gate.get_qubit_operands()),
+                label=self._get_operation_label("CNOT", gate.qubit_operands),
             )
         if gate.name == "CZ":
             self.schedule.add(
@@ -273,35 +284,37 @@ class _ScheduleCreator(IRVisitor):
                     qC=self._get_qubit_string(control_qubit),
                     qT=self._get_qubit_string(target_qubit),
                 ),
-                label=self._get_operation_label("CZ", gate.get_qubit_operands()),
+                label=self._get_operation_label("CZ", gate.qubit_operands),
             )
 
-    def visit_measure(self, gate: Measure) -> None:
-        qubit_index = gate.qubit.index
+    def visit_measure(self, measure: Measure) -> None:
+        if not np.allclose(measure.axis.value, (0, 0, 1), atol=ATOL):
+            raise UnsupportedMeasureError(measure)
+        qubit_index = measure.qubit.index
         acq_index = self.measurement_index_record[qubit_index]
         self.schedule.add(
             quantify_scheduler.operations.gate_library.Measure(
-                self._get_qubit_string(gate.qubit),
+                self._get_qubit_string(measure.qubit),
                 acq_channel=qubit_index,
                 acq_index=acq_index,
                 acq_protocol="ThresholdedAcquisition",
             ),
-            label=self._get_operation_label("Measure", gate.get_qubit_operands()),
+            label=self._get_operation_label("Measure", measure.qubit_operands),
         )
         self.measurement_index_record[qubit_index] += 1
 
-    def visit_init(self, gate: Init) -> None:
-        self.visit_reset(cast("Reset", gate))
+    def visit_init(self, init: Init) -> None:
+        self.visit_reset(cast("Reset", init))
 
-    def visit_reset(self, gate: Reset) -> None:
+    def visit_reset(self, reset: Reset) -> None:
         self.schedule.add(
-            quantify_scheduler.operations.gate_library.Reset(self._get_qubit_string(gate.qubit)),
-            label=self._get_operation_label("Reset", gate.get_qubit_operands()),
+            quantify_scheduler.operations.gate_library.Reset(self._get_qubit_string(reset.qubit)),
+            label=self._get_operation_label("Reset", reset.qubit_operands),
         )
 
     def _get_qubit_string(self, qubit: Qubit) -> str:
         return f"{self.circuit.qubit_register_name}[{qubit.index}]"
 
-    def _get_operation_label(self, name: str, qubits: list[Qubit]) -> str:
+    def _get_operation_label(self, name: str, qubits: tuple[Qubit, ...]) -> str:
         qubit_operands = ", ".join([self._get_qubit_string(qubit) for qubit in qubits])
         return f"{name} {qubit_operands} | " + str(uuid4())
