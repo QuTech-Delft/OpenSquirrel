@@ -10,7 +10,7 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 * **Fixed** for any bug fixes.
 * **Removed** for now removed features.
 
-## [ M.m.P ] - [ YYYY-MM-DD ]
+## [ 1.0.0 ] - [ 2026-12-03 ]
 
 ### Added
 
@@ -32,6 +32,7 @@ arbitrarily applied mapper pass.
 - The following 2-qubit gates: `CV`, `CY`, `DCNOT`, `ECR`, `ISWAP`, `InvSqrtSWAP`, `M`, `MS`, `SqrtISWAP`, and `SqrtSWAP`
 - Add `add_instruction` method to the `CircuitBuilder`
 - libQASM parser accepts measure instruction aliases: `measureX`, `measureY`, and `measureZ`
+- libQASM 1.7.0 integrated
 - The following 3-qubit gates: `CCX` (alias `CCNOT`) and `CSWAP`
 - `ThreeQubitGateDecomposer` to decompose the 3-qubit gates into CZ gates and single-qubit gates
 - The `CqasmV1Exporter` exports the Toffoli gate
